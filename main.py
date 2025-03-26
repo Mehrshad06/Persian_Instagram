@@ -230,6 +230,22 @@ def like_story(story_index):
     save_data(data)
     console.print("❤️ Story liked!")
 
+########### save - messages - requests #########
+def home(): 
+    console.print("1. Create Posts")
+    console.print("2. View Posts")
+    console.print("3. Share a Story")
+    console.print("4. View Stories")
+    choice = Prompt.ask("Choose an option", choices=["1", "2", "3", "4"])
+    if choice == "1":
+        create_post(user)
+    elif choice == "2":
+        view_posts(user)
+    elif choice == "3":
+        create_story(user)
+    elif choice == "4":
+        view_story(user)
+
 def main():
     welcome_animation()
     migrate_data()
@@ -244,20 +260,7 @@ def main():
         elif choice == "2":
             user = login()
             if user:
-                # view_posts(user)
-                console.print("1. Create Posts")
-                console.print("2. View Posts")
-                console.print("3. Share a Story")
-                console.print("4. View Stories")
-                choice = Prompt.ask("Choose an option", choices=["1", "2", "3", "4"])
-                if choice == "1":
-                    create_post(user)
-                elif choice == "2":
-                    view_posts(user)
-                elif choice == "3":
-                    create_story(user)
-                elif choice == "4":
-                    view_story(user)
+                home()
         elif choice == "3":
             animated_text("Goodbye! =)")
             break
