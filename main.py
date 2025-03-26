@@ -45,13 +45,27 @@ def welcome_animation():
 
 def register():
     console.print("[bold cyan]Sign Up[/bold cyan]")
+    email = Prompt.ask("📧 Enter Email")
+    if "@" in email:
+        left , right = email.split('@')
+        if len(left) == 0 or len(right) == 0 :
+             console.print("[red]Invalid Email![/red]")
+             return
+    if "." in email:
+        left , right = email.split('.')
+        if len(left) == 0 or len(right) == 0: 
+            console.print("[red]Invalid Email![/red]")
+            return
+    else:
+        console.print("[red]Invalid Email![/red]")
+        return
     username = Prompt.ask("👤 Enter username")
-    password = Prompt.ask("🔒 Enter password", password=True)
+    password = Prompt.ask("🔒 Enter password")
     data = load_data()
     if username in data["users"]:
         console.print("[red]Username already exists![/red]")
         return
-    data["users"][username] = {"password": password, "posts": [], "messages": {}}
+    data["users"][username] = {"password": password, "email": email, "posts": [], "messages": {}}
     save_data(data)
     console.print("[green]Registration successful![/green]")
 
