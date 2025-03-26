@@ -15,7 +15,7 @@ def load_data():
         with open(DB_FILE, "r") as f:
             return json.load(f)
     except FileNotFoundError:
-        return {"users": {}, "posts": []}
+        return {"users": {}, "posts": [], "stories": []}
 
 def save_data(data):
     with open(DB_FILE, "w") as f:
@@ -27,6 +27,12 @@ def migrate_data():
         for comment in post["comments"]:
             if "likes" not in comment:
                 comment["likes"] = 0
+    for story in data["stories"]:
+        if "views" not in story:
+            story["views"] = 0
+        if "likes" not in story:
+            story["likes"] = 0
+
     save_data(data)
 
 def animated_text(text, delay=0.05):
@@ -176,6 +182,54 @@ def like_comment(post_index, comment_index):
     save_data(data)
     console.print("❤️ Comment liked!")
 
+def create_story(username):
+    console.print("[bold cyan]Share your Story[/bold cyan]")
+    caption = Prompt.ask("✍ Enter caption")
+    data = load_data()
+    story = {"user": username, "caption": caption, "likes": 0, "views": 0}
+    data["stories"].append(story)
+    save_data(data)
+    console.print("[green]Story created successfully![/green]")
+    return
+
+def view_story(username):
+    console.print("[bold cyan]Home - Stories[/bold cyan]")
+    data = load_data()
+    if not data["stories"]:
+        console.print("[yellow]No Stories available![/yellow]")
+        return 
+    
+    
+    table = Table(title="Stories")
+    table.add_column("Index", justify="center")
+    table.add_column("User", style="cyan")
+    table.add_column("Caption", style="magenta")
+    table.add_column("Likes", justify="center")
+    
+    for idx, story in enumerate(data["stories"]):
+        table.add_row(str(idx), story["user"], story["caption"], str(story["likes"]))
+    
+    console.print(table)
+
+    while True:
+        action = Prompt.ask("[bold yellow]Choose an action: (L)ike, (B)ack[/bold yellow]", choices=["L", "B"])
+        if action == "B":
+            break
+        elif action in ["L"]:
+            story_index = Prompt.ask("Enter story index", default="0")
+            if not story_index.isdigit() or int(story_index) >= len(data["stories"]):
+                console.print("[red]Invalid index![/red]")
+                continue
+            story_index = int(story_index)
+            if action == "L":
+                like_story(story_index)
+
+def like_story(story_index):
+    data = load_data()
+    data["stories"][story_index]["likes"] += 1
+    save_data(data)
+    console.print("❤️ Story liked!")
+
 def main():
     welcome_animation()
     migrate_data()
@@ -193,11 +247,17 @@ def main():
                 # view_posts(user)
                 console.print("1. Create Posts")
                 console.print("2. View Posts")
-                choice = Prompt.ask("Choose an option", choices=["1", "2"])
+                console.print("3. Share a Story")
+                console.print("4. View Stories")
+                choice = Prompt.ask("Choose an option", choices=["1", "2", "3", "4"])
                 if choice == "1":
                     create_post(user)
                 elif choice == "2":
                     view_posts(user)
+                elif choice == "3":
+                    create_story(user)
+                elif choice == "4":
+                    view_story(user)
         elif choice == "3":
             animated_text("Goodbye! =)")
             break
