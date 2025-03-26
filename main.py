@@ -60,7 +60,7 @@ def register():
         console.print("[red]Invalid Email![/red]")
         return
     username = Prompt.ask("👤 Enter username")
-    password = Prompt.ask("🔒 Enter password")
+    password = Prompt.ask("🔒 Enter password", password=True)
     data = load_data()
     if username in data["users"]:
         console.print("[red]Username already exists![/red]")
@@ -75,7 +75,7 @@ def login():
     password = Prompt.ask("🔒 Password", password=True)
     data = load_data()
     if username not in data["users"] or data["users"][username]["password"] != password:
-        console.print("[red]Invalid credentials![/red]")
+        console.print("[red]Invalid Username or Password![/red]")
         return None
     console.print(f"✔ Welcome back, [bold cyan]{username}[/bold cyan]!", style="bold green")
     return username
@@ -88,13 +88,15 @@ def create_post(username):
     data["posts"].append(post)
     save_data(data)
     console.print("[green]Post created successfully![/green]")
+    return
 
 def view_posts(username):
     console.print("[bold cyan]Home - Posts[/bold cyan]")
     data = load_data()
     if not data["posts"]:
         console.print("[yellow]No posts available![/yellow]")
-        return
+        return 
+    
     
     table = Table(title="Posts")
     table.add_column("Index", justify="center")
@@ -188,7 +190,13 @@ def main():
         elif choice == "2":
             user = login()
             if user:
-                while True:
+                # view_posts(user)
+                console.print("1. Create Posts")
+                console.print("2. View Posts")
+                choice = Prompt.ask("Choose an option", choices=["1", "2"])
+                if choice == "1":
+                    create_post(user)
+                elif choice == "2":
                     view_posts(user)
         elif choice == "3":
             animated_text("Goodbye! =)")
