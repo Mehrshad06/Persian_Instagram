@@ -6,6 +6,7 @@ from rich.text import Text
 from rich.panel import Panel
 from rich.prompt import Prompt
 from rich.table import Table
+import re
 
 console = Console()
 DB_FILE = "database.json"
@@ -13,26 +14,53 @@ DB_FILE = "database.json"
 def load_data():
     try:
         with open(DB_FILE, "r") as f:
-            return json.load(f)
-    except FileNotFoundError:
-        return {"users": {}, "posts": [], "stories": []}
+            data = json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        data = {"users": {}, "posts": [], "stories": []}
+    
+    data.setdefault("users", {})
+    data.setdefault("posts", [])
+    data.setdefault("stories", [])
+    
+    for username, user_data in data["users"].items():
+        user_data.setdefault("password", "")
+        user_data.setdefault("email", "")
+        user_data.setdefault("followers", [])
+        user_data.setdefault("following", [])
+        user_data.setdefault("follow_requests", [])
+        user_data.setdefault("direct_messages", [])
+        user_data.setdefault("chats", {})
+        user_data.setdefault("blocked_users", [])
+    
+    for i, post in enumerate(data["posts"]):
+        post.setdefault("id", i)
+    
+    return data
 
 def save_data(data):
-    with open(DB_FILE, "w") as f:
-        json.dump(data, f, indent=4)
+    try:
+        with open(DB_FILE, "w") as f:
+            json.dump(data, f, indent=4)
+    except IOError as e:
+        console.print(f"[red]Error saving data: {e}[/red]")
 
 def migrate_data():
     data = load_data()
+    
     for post in data["posts"]:
-        for comment in post["comments"]:
-            if "likes" not in comment:
-                comment["likes"] = 0
+        for comment in post.get("comments", []):
+            comment.setdefault("likes", 0)
+    
     for story in data["stories"]:
-        if "views" not in story:
-            story["views"] = 0
-        if "likes" not in story:
-            story["likes"] = 0
-
+        story.setdefault("views", 0)
+        story.setdefault("likes", 0)
+    
+    for user_data in data["users"].values():
+        user_data.setdefault("followers", [])
+        user_data.setdefault("following", [])
+        user_data.setdefault("follow_requests", [])
+        user_data.setdefault("direct_messages", [])
+    
     save_data(data)
 
 def animated_text(text, delay=0.05):
@@ -44,34 +72,48 @@ def animated_text(text, delay=0.05):
 
 def welcome_animation():
     console.clear()
-    text = "\n\n welcome to Persion_instagram (〃￣︶￣)人(￣︶￣〃)"
+    text = "\n\nWelcome to Persian Instagram (〃￣︶￣)人(￣︶￣〃)"
     animated_text(text, 0.05)
     time.sleep(1)
     console.clear()
 
+def is_valid_email(email):
+    pattern = r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$"
+    return re.match(pattern, email) is not None
+
 def register():
     console.print("[bold cyan]Sign Up[/bold cyan]")
+    
     email = Prompt.ask("📧 Enter Email")
-    if "@" in email:
-        left , right = email.split('@')
-        if len(left) == 0 or len(right) == 0 :
-             console.print("[red]Invalid Email![/red]")
-             return
-    if "." in email:
-        left , right = email.split('.')
-        if len(left) == 0 or len(right) == 0: 
-            console.print("[red]Invalid Email![/red]")
-            return
-    else:
-        console.print("[red]Invalid Email![/red]")
+    if not is_valid_email(email):
+        console.print("[red]Invalid Email format! Please enter a valid email.[/red]")
         return
+    
     username = Prompt.ask("👤 Enter username")
+    if not username.isalnum():
+        console.print("[red]Username can only contain letters and numbers![/red]")
+        return
+    
     password = Prompt.ask("🔒 Enter password", password=True)
+    if len(password) < 6:
+        console.print("[red]Password must be at least 6 characters![/red]")
+        return
+    
     data = load_data()
+    
     if username in data["users"]:
         console.print("[red]Username already exists![/red]")
         return
-    data["users"][username] = {"password": password, "email": email, "posts": [], "messages": {}}
+    
+    data["users"][username] = {
+        "password": password,
+        "email": email,
+        "followers": [],
+        "following": [],
+        "follow_requests": [],
+        "direct_messages": []
+    }
+    
     save_data(data)
     console.print("[green]Registration successful![/green]")
 
@@ -79,59 +121,140 @@ def login():
     console.print("[bold cyan]Log In[/bold cyan]")
     username = Prompt.ask("👤 Username")
     password = Prompt.ask("🔒 Password", password=True)
+    
     data = load_data()
-    if username not in data["users"] or data["users"][username]["password"] != password:
+    user_data = data["users"].get(username)
+    
+    if not user_data or user_data["password"] != password:
         console.print("[red]Invalid Username or Password![/red]")
         return None
-    console.print(f"✔ Welcome back, [bold cyan]{username}[/bold cyan]!", style="bold green")
+    
+    console.print(f"✔️ Welcome back, [bold cyan]{username}[/bold cyan]!", style="bold green")
     return username
 
 def create_post(username):
     console.print("[bold cyan]Create a Post[/bold cyan]")
-    caption = Prompt.ask("✍ Enter caption")
+    caption = Prompt.ask("✍️ Enter caption")
+    
     data = load_data()
-    post = {"user": username, "caption": caption, "likes": 0, "comments": []}
+    post = {
+        "user": username,
+        "caption": caption,
+        "content": caption,
+        "likes": 0,
+        "comments": []
+    }
+    
     data["posts"].append(post)
     save_data(data)
     console.print("[green]Post created successfully![/green]")
-    return
+
+def send_post_to_followers(username, post):
+    data = load_data()
+    user_data = data["users"].get(username, {})
+    followers = user_data.get("followers", [])
+    
+    if not followers:
+        console.print("[yellow]You have no followers to send this post to![/yellow]")
+        return
+    
+    console.print("[bold cyan]Select Followers to Send Post[/bold cyan]")
+    table = Table(title="Your Followers")
+    table.add_column("Index", style="cyan", justify="center")
+    table.add_column("Username", style="magenta")
+    
+    for idx, follower in enumerate(followers):
+        table.add_row(str(idx + 1), follower)
+    
+    console.print(table)
+    
+    selected_indices = Prompt.ask(
+        "Enter follower numbers to send (e.g. 1,3,5) or 'A' for all, 'B' to cancel",
+        default="B"
+    )
+    
+    if selected_indices.upper() == "B":
+        return
+    elif selected_indices.upper() == "A":
+        selected_followers = followers
+    else:
+        try:
+            indices = [int(i.strip()) - 1 for i in selected_indices.split(",")]
+            selected_followers = [followers[i] for i in indices if 0 <= i < len(followers)]
+            
+            if not selected_followers:
+                console.print("[red]No valid followers selected![/red]")
+                return
+        except (ValueError, IndexError):
+            console.print("[red]Invalid selection format! Use comma-separated numbers.[/red]")
+            return
+    
+    for follower in selected_followers:
+        if follower in data["users"]:
+            data["users"][follower].setdefault("direct_messages", []).append({
+                "from": username,
+                "message": f"📢 {username} shared a post with you: {post['content']}",
+                "timestamp": time.time()
+            })
+    
+    save_data(data)
+    
+    if len(selected_followers) == 1:
+        console.print(f"[green]✅ Post sent to {selected_followers[0]}![/green]")
+    else:
+        console.print(f"[green]✅ Post sent to {len(selected_followers)} followers![/green]")
 
 def view_posts(username):
     console.print("[bold cyan]Home - Posts[/bold cyan]")
     data = load_data()
+    
     if not data["posts"]:
         console.print("[yellow]No posts available![/yellow]")
-        return 
+        return
     
-    
-    table = Table(title="Posts")
-    table.add_column("Index", justify="center")
-    table.add_column("User", style="cyan")
-    table.add_column("Caption", style="magenta")
-    table.add_column("Likes", justify="center")
-    table.add_column("Comments", justify="center")
+    table = Table(title="📜 Posts")
+    table.add_column("Index", style="cyan", justify="center")
+    table.add_column("User", style="magenta")
+    table.add_column("Content", style="green")
+    table.add_column("Likes", style="red", justify="center")
+    table.add_column("Comments", style="blue", justify="center")
     
     for idx, post in enumerate(data["posts"]):
-        table.add_row(str(idx), post["user"], post["caption"], str(post["likes"]), str(len(post["comments"])))
+        table.add_row(
+            str(idx),
+            post["user"],
+            post["content"],
+            str(post["likes"]),
+            str(len(post["comments"]))
+        )
     
     console.print(table)
     
     while True:
-        action = Prompt.ask("[bold yellow]Choose an action: (L)ike, (C)omment, (V)iew Comments, (B)ack[/bold yellow]", choices=["L", "C", "V", "B"])
+        action = Prompt.ask(
+            "[bold yellow]Choose an action: (L)ike, (C)omment, (V)iew Comments, (S)end to followers, (B)ack[/bold yellow]", 
+            choices=["L", "C", "V", "S", "B"], 
+            default="B"
+        )
+        
         if action == "B":
             break
-        elif action in ["L", "C", "V"]:
-            post_index = Prompt.ask("Enter post index", default="0")
-            if not post_index.isdigit() or int(post_index) >= len(data["posts"]):
-                console.print("[red]Invalid index![/red]")
-                continue
-            post_index = int(post_index)
-            if action == "L":
-                like_post(post_index)
-            elif action == "C":
-                comment_post(post_index, username)
-            elif action == "V":
-                view_comments(post_index)
+            
+        post_index = Prompt.ask("Enter post index", default="0")
+        if not post_index.isdigit() or int(post_index) >= len(data["posts"]):
+            console.print("[red]Invalid index![/red]")
+            continue
+            
+        post_index = int(post_index)
+        
+        if action == "L":
+            like_post(post_index)
+        elif action == "C":
+            comment_post(post_index, username)
+        elif action == "V":
+            view_comments(post_index)
+        elif action == "S":
+            send_post_to_followers(username, data["posts"][post_index])
 
 def like_post(post_index):
     data = load_data()
@@ -141,40 +264,61 @@ def like_post(post_index):
 
 def comment_post(post_index, username):
     comment = Prompt.ask("💬 Enter your comment")
+    if not comment.strip():
+        console.print("[red]Comment cannot be empty![/red]")
+        return
+    
     data = load_data()
-    data["posts"][post_index]["comments"].append({"user": username, "text": comment, "likes": 0})
+    data["posts"][post_index]["comments"].append({
+        "user": username,
+        "text": comment,
+        "likes": 0,
+        "timestamp": time.time()
+    })
+    
     save_data(data)
     console.print("💬 Comment added!")
 
 def view_comments(post_index):
     data = load_data()
-    comments = data["posts"][post_index]["comments"]
+    comments = data["posts"][post_index].get("comments", [])
+    
     if not comments:
         console.print("[yellow]No comments yet![/yellow]")
         return
     
-    table = Table(title="Comments")
+    table = Table(title="💬 Comments")
     table.add_column("Index", justify="center")
     table.add_column("User", style="cyan")
     table.add_column("Comment", style="magenta")
     table.add_column("Likes", justify="center")
     
     for idx, comment in enumerate(comments):
-        likes = comment.get("likes", 0)
-        table.add_row(str(idx), comment["user"], comment["text"], str(likes))
+        table.add_row(
+            str(idx),
+            comment["user"],
+            comment["text"],
+            str(comment["likes"])
+        )
     
     console.print(table)
     
     while True:
-        action = Prompt.ask("[bold yellow]Choose an action: (L)ike Comment, (B)ack[/bold yellow]", choices=["L", "B"])
+        action = Prompt.ask(
+            "[bold yellow]Choose an action: (L)ike Comment, (B)ack[/bold yellow]", 
+            choices=["L", "B"], 
+            default="B"
+        )
+        
         if action == "B":
             break
-        elif action == "L":
-            comment_index = Prompt.ask("Enter comment index", default="0")
-            if not comment_index.isdigit() or int(comment_index) >= len(comments):
-                console.print("[red]Invalid index![/red]")
-                continue
-            like_comment(post_index, int(comment_index))
+            
+        comment_index = Prompt.ask("Enter comment index", default="0")
+        if not comment_index.isdigit() or int(comment_index) >= len(comments):
+            console.print("[red]Invalid index![/red]")
+            continue
+            
+        like_comment(post_index, int(comment_index))
 
 def like_comment(post_index, comment_index):
     data = load_data()
@@ -184,45 +328,75 @@ def like_comment(post_index, comment_index):
 
 def create_story(username):
     console.print("[bold cyan]Share your Story[/bold cyan]")
-    caption = Prompt.ask("✍ Enter caption")
+    caption = Prompt.ask("✍️ Enter caption")
+    
     data = load_data()
-    story = {"user": username, "caption": caption, "likes": 0, "views": 0}
+    story = {
+        "user": username,
+        "caption": caption,
+        "content": caption,
+        "likes": 0,
+        "views": 0,
+        "timestamp": time.time()
+    }
+    
     data["stories"].append(story)
     save_data(data)
     console.print("[green]Story created successfully![/green]")
-    return
 
 def view_story(username):
     console.print("[bold cyan]Home - Stories[/bold cyan]")
     data = load_data()
-    if not data["stories"]:
-        console.print("[yellow]No Stories available![/yellow]")
-        return 
     
+    current_time = time.time()
+    recent_stories = [
+        story for story in data["stories"] 
+        if current_time - story.get("timestamp", 0) < 24 * 60 * 60
+    ]
     
-    table = Table(title="Stories")
+    if not recent_stories:
+        console.print("[yellow]No stories available![/yellow]")
+        return
+    
+    table = Table(title="📖 Stories")
     table.add_column("Index", justify="center")
     table.add_column("User", style="cyan")
-    table.add_column("Caption", style="magenta")
+    table.add_column("Content", style="magenta")
     table.add_column("Likes", justify="center")
+    table.add_column("Views", justify="center")
     
-    for idx, story in enumerate(data["stories"]):
-        table.add_row(str(idx), story["user"], story["caption"], str(story["likes"]))
+    for idx, story in enumerate(recent_stories):
+        table.add_row(
+            str(idx),
+            story["user"],
+            story["content"],
+            str(story["likes"]),
+            str(story["views"])
+        )
     
     console.print(table)
-
+    
     while True:
-        action = Prompt.ask("[bold yellow]Choose an action: (L)ike, (B)ack[/bold yellow]", choices=["L", "B"])
+        action = Prompt.ask(
+            "[bold yellow]Choose an action: (L)ike, (V)iew, (B)ack[/bold yellow]", 
+            choices=["L", "V", "B"], 
+            default="B"
+        )
+        
         if action == "B":
             break
-        elif action in ["L"]:
-            story_index = Prompt.ask("Enter story index", default="0")
-            if not story_index.isdigit() or int(story_index) >= len(data["stories"]):
-                console.print("[red]Invalid index![/red]")
-                continue
-            story_index = int(story_index)
-            if action == "L":
-                like_story(story_index)
+            
+        story_index = Prompt.ask("Enter story index", default="0")
+        if not story_index.isdigit() or int(story_index) >= len(recent_stories):
+            console.print("[red]Invalid index![/red]")
+            continue
+            
+        story_index = int(story_index)
+        
+        if action == "L":
+            like_story(story_index)
+        elif action == "V":
+            view_story_details(story_index)
 
 def like_story(story_index):
     data = load_data()
@@ -230,39 +404,46 @@ def like_story(story_index):
     save_data(data)
     console.print("❤️ Story liked!")
 
-########### save - messages - requests #########
-def home(): 
-    console.print("1. Create Posts")
-    console.print("2. View Posts")
-    console.print("3. Share a Story")
-    console.print("4. View Stories")
-    choice = Prompt.ask("Choose an option", choices=["1", "2", "3", "4"])
-    if choice == "1":
-        create_post(user)
-    elif choice == "2":
-        view_posts(user)
-    elif choice == "3":
-        create_story(user)
-    elif choice == "4":
-        view_story(user)
+def view_story_details(story_index):
+    data = load_data()
+    data["stories"][story_index]["views"] += 1
+    save_data(data)
+    
+    story = data["stories"][story_index]
+    console.print(Panel(
+        f"[bold]{story['user']}[/bold]\n\n{story['content']}\n\n"
+        f"👍 Likes: {story['likes']} | 👀 Views: {story['views']}",
+        title="📖 Story Details"
+    ))
 
-def main():
-    welcome_animation()
-    migrate_data()
+def home(username):
     while True:
-        console.print("[bold yellow]\nInstagram Terminal[/bold yellow]")
-        console.print("1. Register")
-        console.print("2. Login")
-        console.print("3. Exit")
-        choice = Prompt.ask("Choose an option", choices=["1", "2", "3"])
+        console.print("\n[bold cyan]Home Menu[/bold cyan]")
+        console.print("1. 📝 Create Post")
+        console.print("2. 📜 View Posts")
+        console.print("3. 📖 Share a Story")
+        console.print("4. 🎥 View Stories")
+        console.print("5. 🔍 Search Users")
+        console.print("6. 📩 View Follow Requests")
+        console.print("7. 💬 Direct Messages")
+        console.print("8. 🚪 Logout")
+        
+        choice = Prompt.ask("Choose an option", choices=["1", "2", "3", "4", "5", "6", "7", "8"])
+        
         if choice == "1":
-            register()
+            create_post(username)
         elif choice == "2":
-            user = login()
-            if user:
-                home()
+            view_posts(username)
         elif choice == "3":
-            animated_text("Goodbye! =)")
+            create_story(username)
+        elif choice == "4":
+            view_story(username)
+        elif choice == "5":
+            search_users(username)
+        elif choice == "6":
+            view_follow_requests(username)
+        elif choice == "7":
+            direct_messages(username)
+        elif choice == "8":
             break
-
-main()
+# mehrshad =)
