@@ -25,12 +25,15 @@ def load_data():
     for username, user_data in data["users"].items():
         user_data.setdefault("password", "")
         user_data.setdefault("email", "")
+        user_data.setdefault("bio", "")
         user_data.setdefault("followers", [])
         user_data.setdefault("following", [])
         user_data.setdefault("follow_requests", [])
         user_data.setdefault("direct_messages", [])
         user_data.setdefault("chats", {})
         user_data.setdefault("blocked_users", [])
+        user_data.setdefault("my posts", [])
+        user_data.setdefault("saved posts", [])
     
     for i, post in enumerate(data["posts"]):
         post.setdefault("id", i)
@@ -60,7 +63,8 @@ def migrate_data():
         user_data.setdefault("following", [])
         user_data.setdefault("follow_requests", [])
         user_data.setdefault("direct_messages", [])
-    
+        user_data.setdefault("my posts", [])
+        user_data.setdefault("saved posts", [])
     save_data(data)
 
 def animated_text(text, delay=0.05):
@@ -99,6 +103,8 @@ def register():
         console.print("[red]Password must be at least 6 characters![/red]")
         return
     
+    bio = Prompt.ask("📝 Enter your Biography(optional)")
+
     data = load_data()
     
     if username in data["users"]:
@@ -108,6 +114,7 @@ def register():
     data["users"][username] = {
         "password": password,
         "email": email,
+        "bio" : bio,
         "followers": [],
         "following": [],
         "follow_requests": [],
@@ -146,6 +153,8 @@ def create_post(username):
     }
     
     data["posts"].append(post)
+    data["users"][username]["my posts"].append(post)
+
     save_data(data)
     console.print("[green]Post created successfully![/green]")
 
@@ -208,6 +217,12 @@ def send_post_to_followers(username, post):
     else:
         console.print(f"✅ [green]Post sent to {len(selected_followers)} followers![/green] 📤")
 
+def save_posts(post , username):
+    data = load_data()
+    data["users"][username]["saved posts"].append(post)
+    console.print("📎 Post saved!")
+    save_data(data)
+
 def view_posts(username):
     console.print("[bold cyan]Home - Posts[/bold cyan]")
     data = load_data()
@@ -236,8 +251,8 @@ def view_posts(username):
     
     while True:
         action = Prompt.ask(
-            "[bold yellow]Choose an action: (L)ike, (C)omment, (V)iew Comments, (S)end to followers, (B)ack[/bold yellow]", 
-            choices=["L", "C", "V", "S", "B"], 
+            "[bold yellow]Choose an action: (L)ike, (C)omment, (V)iew Comments, (S)end to followers, (Sa)ve post (B)ack[/bold yellow]", 
+            choices=["L", "C", "V", "S", "B", "Sa"], 
             default="B"
         )
         
@@ -259,6 +274,8 @@ def view_posts(username):
             view_comments(post_index)
         elif action == "S":
             send_post_to_followers(username, data["posts"][post_index])
+        elif action =="Sa":
+            save_posts(post, username)
 
 def like_post(post_index):
     data = load_data()
@@ -800,6 +817,79 @@ def reject_follow_requests(username, requests):
     data["users"][username]["follow_requests"] = []
     save_data(data)
     console.print("[red]All follow requests rejected![/red]")
+
+def settings(username):
+    data = load_data()
+    console.print("1. Edit Biography")
+    console.print("2. Edit username")
+    console.print("3. My posts")
+    console.print("4. Saved posts")
+    choice = Prompt.ask("Choose an Option:", options = ["1", "2", "3", "4"])
+
+    if choice == "1":
+        new_bio = Prompt.ask("please add your new bio", default = "")
+        data["users"][username]["bio"] == new_bio
+
+    elif choice == "2":
+        new_username = Prompt.ask("please add your new username")
+        if not new_username.isalnum():
+            console.print("[red]Username can only contain letters and numbers![/red]")
+            return
+        if new_username in data["users"]:
+            console.print("[red]Username already exists![/red]")
+            return
+        
+    elif choice == "3":
+        console.print("[bold cyan]My Posts[/bold cyan]")
+        data = load_data()
+        
+        if not data["users"][username]["my posts"]:
+            console.print("[yellow]No posts available![/yellow]")
+            return
+        
+        table = Table(title="📜my Posts")
+        table.add_column("Index", style="cyan", justify="center")
+        table.add_column("User", style="magenta")
+        table.add_column("Content", style="green")
+        table.add_column("Likes", style="red", justify="center")
+        table.add_column("Comments", style="blue", justify="center")
+        
+        for idx, post in enumerate( data["users"][username]["my posts"]):
+            table.add_row(
+                str(idx),
+                post["user"],
+                post["content"],
+                str(post["likes"]),
+                str(len(post["comments"]))
+            )
+        
+        console.print(table)
+
+    elif choice == "4":
+        console.print("[bold cyan]Saved Posts[/bold cyan]")
+        data = load_data()
+        
+        if not data["users"][username]["saved posts"]:
+            console.print("[yellow]No posts available![/yellow]")
+            return
+        
+        table = Table(title="📜saved Posts")
+        table.add_column("Index", style="cyan", justify="center")
+        table.add_column("User", style="magenta")
+        table.add_column("Content", style="green")
+        table.add_column("Likes", style="red", justify="center")
+        table.add_column("Comments", style="blue", justify="center")
+        
+        for idx, post in enumerate( data["users"][username]["saved posts"]):
+            table.add_row(
+                str(idx),
+                post["user"],
+                post["content"],
+                str(post["likes"]),
+                str(len(post["comments"]))
+            )
+        
+        console.print(table)
 
 def main():
     welcome_animation()
