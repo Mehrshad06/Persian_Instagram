@@ -155,13 +155,13 @@ def send_post_to_followers(username, post):
     followers = user_data.get("followers", [])
     
     if not followers:
-        console.print("[yellow]You have no followers to send this post to![/yellow]")
+        console.print("ℹ️ [yellow]You have no followers to send this post to![/yellow] 👥")
         return
     
-    console.print("[bold cyan]Select Followers to Send Post[/bold cyan]")
-    table = Table(title="Your Followers")
-    table.add_column("Index", style="cyan", justify="center")
-    table.add_column("Username", style="magenta")
+    console.print("👥 [bold cyan]✨ Select Followers to Send Post ✨[/bold cyan] 👥")
+    table = Table(title="🌟 Your Followers 🌟", style="cyan")
+    table.add_column("🔢 Index", style="bold cyan", justify="center")
+    table.add_column("👤 Username", style="bold magenta")
     
     for idx, follower in enumerate(followers):
         table.add_row(str(idx + 1), follower)
@@ -169,7 +169,7 @@ def send_post_to_followers(username, post):
     console.print(table)
     
     selected_indices = Prompt.ask(
-        "Enter follower numbers to send (e.g. 1,3,5) or 'A' for all, 'B' to cancel",
+        "📩 Enter follower numbers to send (e.g. 1,3,5) or 'A' for all, 'B' to cancel",
         default="B"
     )
     
@@ -183,26 +183,30 @@ def send_post_to_followers(username, post):
             selected_followers = [followers[i] for i in indices if 0 <= i < len(followers)]
             
             if not selected_followers:
-                console.print("[red]No valid followers selected![/red]")
+                console.print("❌ [red]No valid followers selected![/red]")
                 return
         except (ValueError, IndexError):
-            console.print("[red]Invalid selection format! Use comma-separated numbers.[/red]")
+            console.print("❌ [red]Invalid selection format! Use comma-separated numbers.[/red]")
             return
     
     for follower in selected_followers:
         if follower in data["users"]:
+
             data["users"][follower].setdefault("direct_messages", []).append({
+                "type": "post",
                 "from": username,
-                "message": f"📢 {username} shared a post with you: {post['content']}",
+                "post_id": post["id"],
+                "content": post["content"],
+                "likes": post["likes"],
                 "timestamp": time.time()
             })
     
     save_data(data)
     
     if len(selected_followers) == 1:
-        console.print(f"[green]✅ Post sent to {selected_followers[0]}![/green]")
+        console.print(f"✅ [green]Post sent to {selected_followers[0]}![/green] 📤")
     else:
-        console.print(f"[green]✅ Post sent to {len(selected_followers)} followers![/green]")
+        console.print(f"✅ [green]Post sent to {len(selected_followers)} followers![/green] 📤")
 
 def view_posts(username):
     console.print("[bold cyan]Home - Posts[/bold cyan]")
@@ -447,3 +451,382 @@ def home(username):
         elif choice == "8":
             break
 # mehrshad =)
+
+def direct_messages(username):
+    data = load_data()
+    user_data = data["users"].get(username, {})
+    
+    following = user_data.get("following", [])
+    mutual_follows = [
+        user for user in following 
+        if username in data["users"].get(user, {}).get("following", [])
+    ]
+    
+    if not mutual_follows:
+        console.print("[yellow]No mutual follows to chat with![/yellow]")
+        return
+    
+    console.print("[bold cyan]💬 Direct Messages[/bold cyan]")
+    table = Table(title="People You Can Chat With")
+    table.add_column("Index", style="cyan", justify="center")
+    table.add_column("Username", style="magenta")
+    
+    for idx, user in enumerate(mutual_follows):
+        table.add_row(str(idx + 1), user)
+    
+    console.print(table)
+    
+    while True:
+        choice = Prompt.ask(
+            "Enter user index to chat or (B)ack",
+            choices=[str(i+1) for i in range(len(mutual_follows))] + ["B"],
+            default="B"
+        )
+        
+        if choice == "B":
+            break
+            
+        selected_user = mutual_follows[int(choice) - 1]
+        start_chat(username, selected_user)
+
+
+def start_chat(user1, user2):
+    data = load_data()
+    
+    for user in [user1, user2]:
+        if "chats" not in data["users"][user]:
+            data["users"][user]["chats"] = {}
+        if user2 not in data["users"][user1]["chats"]:
+            data["users"][user1]["chats"][user2] = []
+        if user1 not in data["users"][user2]["chats"]:
+            data["users"][user2]["chats"][user1] = []
+    
+    console.print(f"\n💬 [bold green]Chat with {user2}[/bold green] 💬")
+    console.print("ℹ️ [yellow]Type your message or '/exit' to end chat[/yellow] ✏️")
+    
+    chat_history = data["users"][user1]["chats"][user2]
+    if chat_history:
+        console.print("\n📜 [bold]Chat History:[/bold] 📜")
+        for msg in chat_history:
+            sender = "You" if msg["sender"] == user1 else user2
+            time_str = time.strftime('%Y-%m-%d %H:%M', time.localtime(msg["timestamp"]))
+            if msg.get("type") == "post":
+                console.print(f"\n[cyan]{sender}[/cyan] ⏰ ({time_str}):")
+                console.print(Panel(
+                    f"[bold magenta]📢 Shared Post[/bold magenta]\n\n"
+                    f"{msg['content']}\n\n"
+                    f"❤️ [red]Likes: {msg['likes']}[/red]",
+                    style="cyan"
+                ))
+            else:
+                console.print(f"[cyan]{sender}[/cyan] ⏰ ({time_str}): 💬 {msg['message']}")
+    else:
+        console.print("ℹ️ [yellow]No messages yet. Start chatting![/yellow] ✨")
+    
+    while True:
+        message = Prompt.ask(f"✉️ To {user2}")
+        
+        if message.lower() == '/exit':
+            break
+            
+        if not message.strip():
+            console.print("❌ [red]Message cannot be empty![/red]")
+            continue
+        
+        timestamp = time.time()
+        new_msg = {
+            "sender": user1,
+            "message": message,
+            "timestamp": timestamp
+        }
+        
+        data["users"][user1]["chats"][user2].append(new_msg)
+        data["users"][user2]["chats"][user1].append(new_msg)
+        save_data(data)
+        
+        console.print(f"✅ [green]Message sent to {user2}![/green] 📤")
+
+def unfollow_user(unfollower, unfollowed):
+    data = load_data()
+    
+    if unfollowed in data["users"][unfollower].get("following", []):
+        data["users"][unfollower]["following"].remove(unfollowed)
+    if unfollower in data["users"][unfollowed].get("followers", []):
+        data["users"][unfollowed]["followers"].remove(unfollower)
+    
+    save_data(data)
+
+def search_users(username):
+    data = load_data()
+    console.print("[bold cyan]Search Users[/bold cyan]")
+    query = Prompt.ask("🔍 Enter username to search")
+    
+    found_users = [u for u in data["users"] if query.lower() in u.lower() and u != username]
+    
+    if not found_users:
+        console.print("[red]No users found![/red]")
+        return
+    
+    table = Table(title="🔍 Search Results")
+    table.add_column("Index", style="cyan", justify="center")
+    table.add_column("Username", style="magenta")
+    
+    for idx, user in enumerate(found_users):
+        table.add_row(str(idx + 1), user)
+    
+    console.print(table)
+    
+    while True:
+        choice = Prompt.ask(
+            "Enter user index to send request, (V)iew profile, or (B)ack",
+            choices=[str(i+1) for i in range(len(found_users))] + ["V", "B"],
+            default="B"
+        )
+        
+        if choice == "B":
+            break
+        elif choice == "V":
+            user_index = Prompt.ask("Enter user index to view profile", default="0")
+            if not user_index.isdigit() or int(user_index) > len(found_users):
+                console.print("[red]Invalid index![/red]")
+                continue
+            view_user_profile(username, found_users[int(user_index)-1])
+
+
+        else:
+            target_user = found_users[int(choice) - 1]
+            send_follow_request(username, target_user)
+
+def view_user_profile(current_user, target_user):
+    data = load_data()
+    user_data = data["users"].get(target_user, {})
+    
+    if current_user in user_data.get("blocked_users", []):
+        console.print("[red]⛔ You are blocked by this user![/red]")
+        return
+    
+    is_blocked = target_user in data["users"][current_user].get("blocked_users", [])
+    
+    console.print(Panel(
+        f"[bold]👤 {target_user}[/bold]\n\n"
+        f"📧 Email: {user_data.get('email', 'Not available')}\n"
+        f"👥 Followers: {len(user_data.get('followers', []))}\n"
+        f"👤 Following: {len(user_data.get('following', []))}\n",
+        title="👤 User Profile"
+    ))
+    
+    is_following = current_user in user_data.get("followers", [])
+    
+    if is_following:
+        console.print("[green]✓ You are following this user[/green]")
+    else:
+        console.print("[yellow]You are not following this user[/yellow]")
+    
+    if is_blocked:
+        console.print("[red]⛔ You have blocked this user[/red]")
+    
+    while True:
+        if is_blocked:
+            choice = Prompt.ask(
+                "Choose action: (U)nblock, (B)ack",
+                choices=["U", "B"],
+                default="B"
+            )
+        else:
+            choice = Prompt.ask(
+                "Choose action: (L)ike posts, (F)ollow, (Bl)ock, (B)ack",
+                choices=["L", "F", "Bl", "B"],
+                default="B"
+            )
+        
+        if choice == "B":
+            break
+        elif choice == "F":
+            if is_following:
+                unfollow_user(current_user, target_user)
+                is_following = False
+                console.print(f"[yellow]You unfollowed {target_user}[/yellow]")
+            else:
+                send_follow_request(current_user, target_user)
+                console.print(f"[green]Follow request sent to {target_user}![/green]")
+        elif choice == "Bl":
+            block_user(current_user, target_user)
+            is_blocked = True
+            console.print(f"[red]You blocked {target_user}[/red]")
+        elif choice == "U":
+            unblock_user(current_user, target_user)
+            is_blocked = False
+            console.print(f"[green]You unblocked {target_user}[/green]")
+        elif choice == "L":
+            view_user_posts(current_user, target_user)
+
+def block_user(blocker, blocked):
+    data = load_data()
+    
+    data["users"][blocker].setdefault("blocked_users", []).append(blocked)
+    
+    if blocked in data["users"][blocker].get("following", []):
+        data["users"][blocker]["following"].remove(blocked)
+    if blocker in data["users"][blocked].get("followers", []):
+        data["users"][blocked]["followers"].remove(blocker)
+    
+    if blocked in data["users"][blocker].get("follow_requests", []):
+        data["users"][blocker]["follow_requests"].remove(blocked)
+    if blocker in data["users"][blocked].get("follow_requests", []):
+        data["users"][blocked]["follow_requests"].remove(blocker)
+    
+    save_data(data)
+
+def unblock_user(unblocker, unblocked):
+    data = load_data()
+    
+    if unblocked in data["users"][unblocker].get("blocked_users", []):
+        data["users"][unblocker]["blocked_users"].remove(unblocked)
+        save_data(data)
+
+def view_user_posts(viewer, target_user):
+    data = load_data()
+    user_posts = [post for post in data["posts"] if post["user"] == target_user]
+    
+    if not user_posts:
+        console.print("[yellow]This user has no posts![/yellow]")
+        return
+    
+    table = Table(title=f"📜 {target_user}'s Posts")
+    table.add_column("Index", style="cyan", justify="center")
+    table.add_column("Content", style="green")
+    table.add_column("Likes", style="red", justify="center")
+    
+    for idx, post in enumerate(user_posts):
+        table.add_row(
+            str(idx),
+            post["content"],
+            str(post["likes"])
+        )
+    
+    console.print(table)
+    
+    while True:
+        action = Prompt.ask(
+            "Enter post index to like or (B)ack",
+            choices=[str(i) for i in range(len(user_posts))] + ["B"],
+            default="B"
+        )
+        
+        if action == "B":
+            break
+            
+        post_index = int(action)
+        like_post_by_id(user_posts[post_index]["id"])
+        console.print("❤️ Post liked!")
+
+def like_post_by_id(post_id):
+    data = load_data()
+    for post in data["posts"]:
+        if post["id"] == post_id:
+            post["likes"] += 1
+            save_data(data)
+            return
+
+def send_follow_request(from_user, to_user):
+    data = load_data()
+    
+    if to_user not in data["users"]:
+        console.print("[red]User not found![/red]")
+        return
+    
+    if from_user in data["users"][to_user].get("followers", []):
+        console.print("[yellow]You are already following this user![/yellow]")
+        choice = Prompt.ask("[bold yellow]Unfollow?[/bold yellow]" , choices = ["Yes", "No"])
+        if choice.upper() == "NO":
+            return
+        elif choice.upper() == "YES":
+            unfollow_user(from_user , to_user)
+            console.print(f"[green]You unfollowed {to_user}")
+        return
+    
+    if from_user in data["users"][to_user].get("follow_requests", []):
+        console.print("[yellow]Request already sent![/yellow]")
+        return
+    
+    data["users"][to_user].setdefault("follow_requests", []).append(from_user)
+    save_data(data)
+    console.print("[green]Follow request sent![/green]")
+
+def view_follow_requests(username):
+    data = load_data()
+    user_data = data["users"].get(username, {})
+    requests = user_data.get("follow_requests", [])
+    
+    if not requests:
+        console.print("[yellow]No follow requests![/yellow]")
+        return
+    
+    console.print("[bold cyan]Follow Requests[/bold cyan]")
+    for idx, req in enumerate(requests):
+        console.print(f"{idx + 1}. {req}")
+    
+    while True:
+        choice = Prompt.ask(
+            "Enter index to (A)ccept, (R)eject all, or (B)ack",
+            choices=[str(i+1) for i in range(len(requests))] + ["A", "R", "B"],
+            default="B"
+        )
+        
+        if choice == "B":
+            break
+        elif choice == "R":
+            reject_follow_requests(username, requests)
+            break
+        elif choice == "A":
+            accept_follow_request(username, requests)
+            break
+        else:
+            accept_follow_request(username, [requests[int(choice)-1]])
+
+def accept_follow_request(username, requests):
+    data = load_data()
+    
+    for req in requests:
+        data["users"][username].setdefault("followers", []).append(req)
+        data["users"][req].setdefault("following", []).append(username)
+        data["users"][username]["follow_requests"].remove(req)
+    
+    save_data(data)
+    console.print("[green]Follow requests accepted![/green]")
+
+def reject_follow_requests(username, requests):
+    data = load_data()
+    data["users"][username]["follow_requests"] = []
+    save_data(data)
+    console.print("[red]All follow requests rejected![/red]")
+
+def main():
+    welcome_animation()
+    migrate_data()
+    
+    while True:
+        console.print("[bold yellow]\nInstagram Terminal[/bold yellow]")
+        console.print("1. 📝 Register")
+        console.print("2. 🔑 Login")
+        console.print("3. 🚪 Exit")
+        
+        choice = Prompt.ask("Choose an option", choices=["1", "2", "3"])
+        
+        if choice == "1":
+            register()
+        elif choice == "2":
+            user = login()
+            if user:
+                console.print("1.home")
+                console.print("2.settings")
+                choice = Prompt.ask("Choose an option", choices=["1", "2"])
+                if choice == "1":
+                    home(user)
+                elif choice == "2":
+                    pass
+        elif choice == "3":
+            animated_text("Goodbye! =)")
+            break
+
+main()
