@@ -885,13 +885,13 @@ def block_list(username):
 def settings(username):
     data = load_data()
     while True:
-        console.print("1. Edit Biography")
-        console.print("2. Edit username")
-        console.print("3. My posts")
-        console.print("4. Saved posts")
-        console.print("5. Blocked users")
-        console.print("6. Privacy")
-        console.print("7. Back")
+        console.print("📝 1. Edit Biography")  
+        console.print("🏷️ 2. Edit username")   
+        console.print("📮 3. My posts")       
+        console.print("💾 4. Saved posts")     
+        console.print("🚫 5. Blocked users") 
+        console.print("🔒 6. Privacy")  
+        console.print("↩️ 7. Back")    
         choice = Prompt.ask("Choose an Option:", choices = ["1", "2", "3", "4", "5", "6", "7"])
 
         if choice == "1":
