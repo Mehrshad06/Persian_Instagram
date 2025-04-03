@@ -818,17 +818,22 @@ def reject_follow_requests(username, requests):
     save_data(data)
     console.print("[red]All follow requests rejected![/red]")
 
+
 def settings(username):
     data = load_data()
     console.print("1. Edit Biography")
     console.print("2. Edit username")
     console.print("3. My posts")
     console.print("4. Saved posts")
-    choice = Prompt.ask("Choose an Option:", options = ["1", "2", "3", "4"])
+    console.print("5. Blocked users")
+    console.print("6. Privacy")
+    console.print("7. Back")
+    choice = Prompt.ask("Choose an Option:", choices = ["1", "2", "3", "4", "5", "6"])
 
     if choice == "1":
         new_bio = Prompt.ask("please add your new bio", default = "")
-        data["users"][username]["bio"] == new_bio
+        data["users"][username]["bio"] = new_bio
+        console.print("[green]Bio updated[/green]")
 
     elif choice == "2":
         new_username = Prompt.ask("please add your new username")
@@ -838,7 +843,9 @@ def settings(username):
         if new_username in data["users"]:
             console.print("[red]Username already exists![/red]")
             return
-        
+        data["users"][username] = new_username
+        console.print("[green]Username updated[/green]")
+
     elif choice == "3":
         console.print("[bold cyan]My Posts[/bold cyan]")
         data = load_data()
@@ -891,6 +898,9 @@ def settings(username):
         
         console.print(table)
 
+    elif choice == "7":
+        return
+
 def main():
     welcome_animation()
     migrate_data()
@@ -914,7 +924,7 @@ def main():
                 if choice == "1":
                     home(user)
                 elif choice == "2":
-                    pass
+                    settings(user)
         elif choice == "3":
             animated_text("Goodbye! =)")
             break
