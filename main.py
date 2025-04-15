@@ -649,3 +649,480 @@ def start_chat(user1, user2):
         console.print(f"✅ [green]Message sent to {user2}![/green] 📤")
 
 # mehrshad =)
+def search_users(username):
+    data = load_data()
+    console.print("[bold cyan]Search Users[/bold cyan]")
+    query = Prompt.ask("🔍 Enter username to search")
+    
+    blocked_or_blocking = (
+        data["users"][username].get("blocked_users", []) +
+        [u for u in data["users"] if username in data["users"][u].get("blocked_users", [])]
+    )
+    
+    found_users = [
+        u for u in data["users"] 
+        if query.lower() in u.lower() 
+        and u != username
+        and u not in blocked_or_blocking  
+    ]
+    
+    if not found_users:
+        console.print("[red]No users found![/red]")
+        return
+    
+    table = Table(title="🔍 Search Results")
+    table.add_column("Index", style="cyan", justify="center")
+    table.add_column("Username", style="magenta")
+    
+    for idx, user in enumerate(found_users):
+        table.add_row(str(idx + 1), user)
+    
+    console.print(table)
+    
+    while True:
+        choice = Prompt.ask(
+            "Enter user index to send request, (V)iew profile, or (B)ack",
+            choices=[str(i+1) for i in range(len(found_users))] + ["V", "B"],
+            default="B"
+        )
+        
+        if choice == "B":
+            break
+        elif choice == "V":
+            user_index = Prompt.ask("Enter user index to view profile", default="0")
+            if not user_index.isdigit() or int(user_index) > len(found_users):
+                console.print("[red]Invalid index![/red]")
+                continue
+            view_user_profile(username, found_users[int(user_index)-1])
+
+
+        else:
+            target_user = found_users[int(choice) - 1]
+            send_follow_request(username, target_user)
+
+
+
+def view_user_profile(current_user, target_user):
+    data = load_data()
+    user_data = data["users"].get(target_user, {})
+    
+    if current_user in user_data.get("blocked_users", []):
+        console.print("[red]⛔ You are blocked by this user![/red]")
+        return
+    
+    is_blocked = target_user in data["users"][current_user].get("blocked_users", [])
+    
+    console.print(Panel(
+        f"[bold]👤 {target_user}[/bold]\n\n"
+        f"📧 Email: {user_data.get('email', 'Not available')}\n"
+        f"👥 Followers: {len(user_data.get('followers', []))}\n"
+        f"👤 Following: {len(user_data.get('following', []))}\n"
+        f"📝 Bio: {user_data.get("bio", 'Not available')}\n",
+        title="👤 User Profile"
+    ))
+    
+    is_following = current_user in user_data.get("followers", [])
+    
+    if is_following:
+        console.print("[green]✓ You are following this user[/green]")
+    else:
+        console.print("[yellow]You are not following this user[/yellow]")
+    
+    if is_blocked:
+        console.print("[red]⛔ You have blocked this user[/red]")
+    
+    while True:
+        if is_blocked:
+            choice = Prompt.ask(
+                "Choose action: (U)nblock, (B)ack",
+                choices=["U", "B"],
+                default="B"
+            )
+        else:
+            choice = Prompt.ask(
+                "Choose action: (L)ike posts, (F)ollow, (Bl)ock, (B)ack",
+                choices=["L", "F", "Bl", "B"],
+                default="B"
+            )
+        
+        if choice == "B":
+            break
+
+        elif choice == "F":
+            if is_following:
+                if unfollow_user(current_user, target_user):  
+                    is_following = False
+            else:
+                send_follow_request(current_user, target_user)
+                console.print(f"[green]Follow request sent to {target_user}![/green]")
+        elif choice == "Bl":
+                block_user(current_user, target_user)
+                is_blocked = True
+        elif choice == "U":
+            unblock_user(current_user, target_user)
+            is_blocked = False
+            console.print(f"[green]You unblocked {target_user}[/green]")
+        elif choice == "L":
+            view_user_posts(current_user, target_user)
+
+def block_user(blocker, blocked):
+    data = load_data()
+    
+    if blocked not in data["users"][blocker].get("blocked_users", []):
+        data["users"][blocker].setdefault("blocked_users", []).append(blocked)
+        console.print(f"[red]⛔ You blocked {blocked}[/red]")
+    
+    if blocked in data["users"][blocker].get("following", []):
+        data["users"][blocker]["following"].remove(blocked)
+    if blocker in data["users"][blocked].get("followers", []):
+        data["users"][blocked]["followers"].remove(blocker)
+    
+    save_data(data)
+
+def unblock_user(unblocker, unblocked):
+    data = load_data()
+    
+    if unblocked in data["users"][unblocker].get("blocked_users", []):
+        data["users"][unblocker]["blocked_users"].remove(unblocked)
+        save_data(data)
+        console.print(f"[green]✓ You unblocked {unblocked}[/green]")
+
+def view_user_posts(viewer, target_user):
+    data = load_data()
+    user_posts = [post for post in data["posts"] if post["user"] == target_user]
+    
+    if not user_posts:
+        console.print("[yellow]This user has no posts![/yellow]")
+        return
+    
+    table = Table(title=f"📜 {target_user}'s Posts")
+    table.add_column("Index", style="cyan", justify="center")
+    table.add_column("Content", style="green")
+    table.add_column("Likes", style="red", justify="center")
+    
+    for idx, post in enumerate(user_posts):
+        table.add_row(
+            str(idx),
+            post["content"],
+            str(post["likes"])
+        )
+    
+    console.print(table)
+    
+    while True:
+        action = Prompt.ask(
+            "Enter post index to like or (B)ack",
+            choices=[str(i) for i in range(len(user_posts))] + ["B"],
+            default="B"
+        )
+        
+        if action == "B":
+            break
+            
+        post_index = int(action)
+        like_post_by_id(user_posts[post_index]["id"])
+        console.print("❤️ Post liked!")
+
+def like_post_by_id(post_id):
+    data = load_data()
+    for post in data["posts"]:
+        if post["id"] == post_id:
+            post["likes"] += 1
+            save_data(data)
+            return
+
+def send_follow_request(from_user, to_user):
+    data = load_data()
+
+    if not data["users"][to_user].get("is_private", False):
+        data["users"][to_user].setdefault("followers", []).append(from_user)
+        data["users"][from_user].setdefault("following", []).append(to_user)
+        console.print(f"[green]✓ You are now following {to_user}[/green]")
+
+    elif from_user not in data["users"][to_user].get("follow_requests", []):
+            data["users"][to_user].setdefault("follow_requests", []).append(from_user)
+            console.print("[green]Follow request sent![/green]")
+    
+    save_data(data)
+
+
+def unfollow_user(unfollower, unfollowed):
+
+    data = load_data()
+
+    if unfollower not in data["users"] or unfollowed not in data["users"]:
+        console.print("[red]One or both users don't exist![/red]")
+        return False
+
+    if unfollowed not in data["users"][unfollower].get("following", []):
+        console.print(f"[yellow]You're not following {unfollowed}![/yellow]")
+        return False
+    
+    try:
+        data["users"][unfollower]["following"].remove(unfollowed)
+        
+        if unfollower in data["users"][unfollowed]["followers"]:
+            data["users"][unfollowed]["followers"].remove(unfollower)
+
+        if unfollower in data["users"][unfollowed].get("follow_requests", []):
+            data["users"][unfollowed]["follow_requests"].remove(unfollower)
+        
+        save_data(data)
+        console.print(f"[green]You've unfollowed {unfollowed}[/green]")
+        return True 
+    
+    except Exception as e:
+        console.print(f"[red]Error occurred while unfollowing: {e}[/red]")
+        return False
+
+def view_follow_requests(username):
+    data = load_data()
+    user_data = data["users"].get(username, {})
+    requests = user_data.get("follow_requests", [])
+    
+    if not requests:
+        console.print("[yellow]No follow requests![/yellow]")
+        return
+    
+    console.print("[bold cyan]Follow Requests[/bold cyan]")
+    for idx, req in enumerate(requests):
+        console.print(f"{idx + 1}. {req}")
+    
+    while True:
+        choice = Prompt.ask(
+            "Enter index to (A)ccept, (R)eject all, or (B)ack",
+            choices=[str(i+1) for i in range(len(requests))] + ["A", "R", "B"],
+            default="B"
+        )
+        
+        if choice == "B":
+            break
+        elif choice == "R":
+            reject_follow_requests(username, requests)
+            break
+        elif choice == "A":
+            accept_follow_request(username, requests)
+            break
+        else:
+            accept_follow_request(username, [requests[int(choice)-1]])
+
+def accept_follow_request(username, requests):
+    data = load_data()
+    
+    for req in requests:
+        data["users"][username].setdefault("followers", []).append(req)
+        data["users"][req].setdefault("following", []).append(username)
+        data["users"][username]["follow_requests"].remove(req)
+    
+    save_data(data)
+    console.print("[green]Follow requests accepted![/green]")
+
+def reject_follow_requests(username, requests):
+    data = load_data()
+    data["users"][username]["follow_requests"] = []
+    save_data(data)
+    console.print("[red]All follow requests rejected![/red]")
+
+def privacy_setting(username):
+    data = load_data()
+    user_data = data["users"][username]
+    privacy = user_data.get("is_private", False)
+    if privacy:
+        privacy_status = "private"
+    else:
+        privacy_status = "public"
+    while True:
+        console.print(f"\n[bold cyan]🔒 Privacy settings[/bold cyan]")
+        console.print(f"Current settings: [bold]{privacy_status}[/bold]")
+        console.print("1. Set account to private")
+        console.print("2. Set account to public")
+        console.print("3. Back")
+
+        choice = Prompt.ask("Choose an action: ", choices = ["1", "2", "3"])
+
+        if choice == "1":
+            data["users"][username]["is_private"] = True
+            console.print("[green]Account ser to private[/green]")
+            save_data(data)
+            privacy_status = "private"
+        elif choice == "2":
+            data["users"][username]["is_private"] = False
+            console.print("[green]Account ser to private[/green]")
+            save_data(data)
+            privacy_status = "public"
+
+        elif choice == "3":
+            return
+        
+def block_list(username):
+    data = load_data()
+    blocked_users = data["users"][username].get("blocked_users" , [])
+
+    while True:
+        console.print("\n[bold cyan]❌ Blocked users[/bold cyan]") 
+        if not blocked_users:
+            console.print("[yellow]No blocked users[/yellow]")
+        else: 
+            table = Table(title = "Blocked users")
+            table.add_column("index", style = "cyan", justify = "center")
+            table.add_column("user", style = "magenta")
+            for idx, user in enumerate(blocked_users):
+                table.add_row(str(idx+1), user)
+
+            console.print(table)
+
+        action = Prompt.ask("[bold yellow]Choose an option: (U)nblock users , (Bl)ock new users , (B)ack [/bold yellow]",
+                            choices = ["U", "Bl", "B"],
+                            default = "B")
+        
+        if action == "U":
+            user_index = Prompt.ask("Enter user index to unblock: ",
+                                    choices =[ str(i + 1) for i in range(len(blocked_users))])
+            unblock_user(username, blocked_users[int(user_index) - 1])
+            blocked_users = data["users"][username]["blocked_users"]
+
+        elif action == "Bl":
+            user_to_block = Prompt.ask("Enter username to block")
+            if user_to_block in data["usesr"] and user_to_block != username:
+                block_user(username, user_to_block)
+                blocked_users = data["users"][username]["blocked_users"]
+            else:
+                console.print("[red]Invalid username[/red]")
+
+        elif action == "B":
+            return
+
+def settings(username):
+    data = load_data()
+    while True:
+        console.print("📝 1. Edit Biography")  
+        console.print("🏷️  2. Edit username")   
+        console.print("📮 3. My posts")       
+        console.print("💾 4. Saved posts")     
+        console.print("🚫 5. Blocked users") 
+        console.print("🔒 6. Privacy")  
+        console.print("↩️  7. Back")      
+        choice = Prompt.ask("Choose an Option:", choices = ["1", "2", "3", "4", "5", "6", "7"])
+
+        if choice == "1":
+            new_bio = input("please add your new bio: ")
+            data["users"][username]["bio"] = new_bio
+            console.print("[green]Bio updated[/green]")
+            save_data(data)
+            
+
+        elif choice == "2":
+            new_username = input("please add your new username: ")
+            if not new_username.isalnum():
+                console.print("[red]Username can only contain letters and numbers![/red]")
+                return
+            if new_username in data["users"]:
+                console.print("[red]Username already exists![/red]")
+                return
+            data["users"][username] = new_username
+            console.print("[green]Username updated[/green]")
+            save_data(data)
+
+        elif choice == "3":
+            console.print("[bold cyan]My Posts[/bold cyan]")
+            data = load_data()
+            
+            if not data["users"][username]["my posts"]:
+                console.print("[yellow]No posts available![/yellow]")
+                return
+            
+            table = Table(title="📜 my Posts")
+            table.add_column("Index", style="cyan", justify="center")
+            table.add_column("User", style="magenta")
+            table.add_column("Content", style="green")
+            table.add_column("Likes", style="red", justify="center")
+            table.add_column("Comments", style="blue", justify="center")
+            
+            for idx, post in enumerate( data["users"][username]["my posts"]):
+                table.add_row(
+                    str(idx),
+                    post["user"],
+                    post["content"],
+                    str(post["likes"]),
+                    str(len(post["comments"]))
+                )
+            
+            console.print(table)
+
+        elif choice == "4":
+            console.print("[bold cyan]Saved Posts[/bold cyan]")
+            data = load_data()
+            
+            if not data["users"][username]["saved posts"]:
+                console.print("[yellow]No posts available![/yellow]")
+                return
+            
+            table = Table(title="📜 saved Posts")
+            table.add_column("Index", style="cyan", justify="center")
+            table.add_column("User", style="magenta")
+            table.add_column("Content", style="green")
+            table.add_column("Likes", style="red", justify="center")
+            table.add_column("Comments", style="blue", justify="center")
+            
+            for idx, post in enumerate( data["users"][username]["saved posts"]):
+                table.add_row(
+                    str(idx),
+                    post["user"],
+                    post["content"],
+                    str(post["likes"]),
+                    str(len(post["comments"]))
+                )
+            
+            console.print(table)
+
+            save_data(data)
+
+        elif choice =="5":
+            block_list(username)
+
+        elif choice =="6":
+            privacy_setting(username)
+
+        elif choice == "7":
+            return
+
+def main():
+    welcome_animation()
+    migrate_data()
+    
+    while True:
+        console.print("[bold yellow]\nInstagram Terminal[/bold yellow]")
+        console.print("1. 📝 Register")
+        console.print("2. 🔑 Login")
+        console.print("3. 🚪 Exit")
+        choice = Prompt.ask("Choose an option", choices=["1", "2", "3"])
+        
+        if choice == "1":
+            register()
+
+        elif choice == "2":
+            user = login()
+
+            if user:
+                while True:
+                    console.print("\n[bold cyan]Main menu[/bold cyan]")
+                    console.print("1.🏠 home")
+                    console.print("2.🔧 settings")
+                    console.print("3.🚪 logout")
+
+                    choice = Prompt.ask("Choose an option", choices=["1", "2", "3"])
+
+                    if choice == "1":
+                        home(user)
+
+                    elif choice == "2":
+                        settings(user)
+                    
+                    elif choice == "3":
+                        break
+
+        elif choice == "3":
+            animated_text("Goodbye! =)")
+            break
+
+main()
